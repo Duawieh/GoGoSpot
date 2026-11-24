@@ -15,6 +15,7 @@
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <objbase.h>
+#include <winhttp.h>
 
 #include "app.h"
 
@@ -46,6 +47,10 @@ using std::wstring;
 #include "server/json.inc"
 #include "server/settings.inc"
 #include "server/http.inc"
+#include "server/http_client.inc"
+#include "server/link_title.inc"
+#include "server/mirror_protocol.inc"
+#include "server/update_check.inc"
 #include "server/routes.inc"
 #include "server/repeating_tasks.inc"
 #include "server/client.inc"

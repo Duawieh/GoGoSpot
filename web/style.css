@@ -2037,8 +2037,26 @@ html[data-theme="light"] .task:hover { background: #f7f9fd; }
 .modal-chips { margin-top: 9px; }
 .modal-chips:empty { display: none; }
 
-/* 弹窗里不提供重复设置，避免改到控制台自己的草稿 */
-.modal-fields .due-repeat { display: none; }
+/* 弹窗复用输入区的重复控件；草稿由 app.js 在打开/关闭时切换，两边互不影响 */
+
+/* 检查更新：结果一行字，绿=最新，红=失败 */
+.update-msg {
+  margin: 0 0 2px;
+  padding: 0 2px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.update-msg.is-ok  { color: var(--low); }
+.update-msg.is-err { color: var(--high); }
+
+/* 更新提示比编辑任务窄，只放一句版本说明 */
+.modal-small { width: min(420px, 100%); }
+.update-text {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
 
 .modal-foot {
   display: flex;

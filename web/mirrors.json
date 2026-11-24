@@ -1,0 +1,9 @@
+{
+  "mirrors": [
+    {
+      "name": "GitHub Release",
+      "type": "github-release",
+      "url": "https://api.github.com/repos/Duawieh/GoGoSpot/releases/latest"
+    }
+  ]
+}

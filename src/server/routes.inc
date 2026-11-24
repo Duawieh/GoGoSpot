@@ -193,7 +193,9 @@ static bool reanchorRepeats(JVal& root) {
 
         string prevDue, prevAnchor;
         bool found = oldTaskOf(id, prevDue, prevAnchor);
-        bool needAnchor = !found || due != prevDue;
+        // 新任务、改期、或者刚从「不重复」改成重复（旧锚点为空），都把锚点定到当前 due；
+        // 只改标题/预估这类保存不动锚点。
+        bool needAnchor = !found || due != prevDue || prevAnchor.empty();
 
         // 新任务、或者截止时间变了，才把锚点重新定到 due；
         // 只改标题/预估这类保存不动锚点。

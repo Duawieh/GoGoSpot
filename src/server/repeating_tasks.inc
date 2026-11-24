@@ -312,6 +312,11 @@ static void sweepTimerDone() {
     for (auto& t : tasks->arr) {
         if (t.kind != JVal::Obj) continue;
 
+        // 已完成的任务不再提醒。过程任务靠 startedAt 被清 0 兜住了，
+        // 提醒任务的 Start 勾完成后还留着，不在这里挡一下，到点会照发一条「开始」通知
+        JVal* dn = t.get("done");
+        if (dn && dn->kind == JVal::Bool && dn->b) continue;
+
         JVal* tp = t.get("TaskType");
         if (tp && tp->kind == JVal::Str && tp->str == "remind") {
             JVal* st = t.get("Start");
@@ -745,6 +750,13 @@ static Response handleApi(const string& method, const string& path,
         auto it = q.find("mode");
         return apiPick((it == q.end() || it->second.empty()) ? string("file") : it->second);
     }
+    // 关联材料里的网址：抓一次页面标题，抓不到返回空串，前端回退到路径名
+    if (path == "/api/linktitle") {
+        auto it = q.find("url");
+        return apiLinkTitle(it == q.end() ? string() : it->second);
+    }
+    // 检查更新：逐个镜像取版本号，只查不下载
+    if (path == "/api/checkupdate") return apiCheckUpdate();
     if (path == "/api/settings") {
         auto dump = []() {
             return string("\"widget\":") + (gWidgetEnabled ? "true" : "false") +

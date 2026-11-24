@@ -353,6 +353,17 @@
 
       <div class="sheet-divider"></div>
 
+      <div class="setting-row">
+        <div class="setting-text">
+          <span class="setting-name">版本更新</span>
+          <span class="setting-desc" id="versionDesc">当前版本 —</span>
+        </div>
+        <button class="btn-ghost" id="btnCheckUpdate">检查更新</button>
+      </div>
+      <div class="update-msg" id="updateMsg" hidden></div>
+
+      <div class="sheet-divider"></div>
+
       <div class="section-label">数据与备份</div>
 
       <div class="info-block">
@@ -410,6 +421,27 @@
 </div>
 
 <div class="toast-wrap" id="toastWrap"></div>
+
+<!-- ---- 发现新版本 ---- -->
+<div class="modal-mask" id="updateMask" hidden>
+  <div class="modal-card modal-small" role="dialog" aria-modal="true"
+       aria-labelledby="updateHead">
+    <div class="modal-head">
+      <h2 id="updateHead">发现新版本</h2>
+      <button type="button" class="icon-btn" id="btnUpdateClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <p class="update-text" id="updateText"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn-ghost" id="btnUpdateCancel">取消</button>
+      <button type="button" class="btn-save" id="btnUpdateGo">更新</button>
+    </div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

@@ -79,6 +79,14 @@ const el = {
   btnEditClose: $('btnEditClose'),
   btnEditCancel:$('btnEditCancel'),
   btnEditSave:  $('btnEditSave'),
+  versionDesc:  $('versionDesc'),
+  btnCheckUpdate: $('btnCheckUpdate'),
+  updateMsg:    $('updateMsg'),
+  updateMask:   $('updateMask'),
+  updateText:   $('updateText'),
+  btnUpdateClose: $('btnUpdateClose'),
+  btnUpdateCancel: $('btnUpdateCancel'),
+  btnUpdateGo:  $('btnUpdateGo'),
 };
 
 const state = {
@@ -847,7 +855,8 @@ function emptyMessage() {
 /* ---------------------------------------------------------------- 操作 */
 
 // 预估时长：一个数字加一个单位（日 / 时 / 分），滚轮或点击换单位。
-// 允许小数（1.5 日等于 36 时）；存储按秒四舍五入，显示统一拆分为整数。
+// 换单位只改乘数，数字原样保留：打 2 再点「时」就是 2 时，回填的 1.5 日点一下也还是 1.5。
+// 等效分钟数到提交时才算，输入过程中不做任何换算。
 const EST_MAX = 99999;               // 分钟，约 69 天
 const EST_UNITS = [
   { label: '日', min: 1440 },
@@ -856,10 +865,6 @@ const EST_UNITS = [
 ];
 let estUnit = 2;                     // 当前单位下标，默认“分”
 let estRaw = '';                     // 编辑中的原始数字
-// 数字是用户自己打的，还是从已有任务回填的。
-// 自己打的：换单位只换乘数，2 分 → 2 时（用户的意思就是“2 时”）；
-// 回填的：换单位做换算，90 分 → 1.5 时。
-let estTyped = false;
 
 // 单位换算保留四位小数，避免往返转换导致精度损失：90 分 = 0.0625 日
 const trimNum = (n) => Math.round(n * 10000) / 10000;
@@ -885,21 +890,13 @@ function beginEstEdit() {
   const v = state.estimate;
   estUnit = v && v % 1440 === 0 ? 0 : (v && v % 60 === 0 ? 1 : 2);
   estRaw = v ? String(trimNum(v / EST_UNITS[estUnit].min)) : '';
-  estTyped = false;                  // 回填的数字，换单位要换算
   paintEst();
   el.estInput.select();
 }
 
-// 换单位：回填来的数字跟着换算（1.5 日 -> 36 时），
-// 用户自己打的数字原样留着，只换乘数（打 2 再点“时”就是 2 时）
+// 换单位不动数字：乘数变了，等于用户重新指定这个数属于哪个单位
 function shiftEstUnit(step) {
-  const next = (estUnit + step + EST_UNITS.length) % EST_UNITS.length;
-  const n = parseFloat(estRaw);
-  if (!estTyped && Number.isFinite(n)) {
-    const mins = n * EST_UNITS[estUnit].min;
-    estRaw = String(trimNum(mins / EST_UNITS[next].min));
-  }
-  estUnit = next;
+  estUnit = (estUnit + step + EST_UNITS.length) % EST_UNITS.length;
   paintEst();
 }
 
@@ -1064,7 +1061,7 @@ function clearDue() {
 
 /* ---- 关联材料：一条任务可以挂多个链接或本地文件 ---- */
 
-// 链接统一成 {url, protocol, call}：网址交给浏览器，本地路径在文件夹中显示。
+// 链接统一成 {url, protocol, call, title}：网址交给浏览器，本地路径在文件夹中显示。
 // 老数据只有一串字符串，这里按前缀补出 protocol / call
 function normalizeLink(x) {
   const given = (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
@@ -1077,7 +1074,8 @@ function normalizeLink(x) {
   const call = typeof given.call === 'string' && given.call
     ? given.call
     : (protocol === 'file' ? 'explorer' : 'browser');
-  return { url, protocol, call };
+  const title = typeof given.title === 'string' ? given.title.trim() : '';
+  return { url, protocol, call, title };
 }
 
 // 将 file:///C:/a/b.docx 转为 C:\a\b.docx，其余原样返回
@@ -1096,6 +1094,30 @@ function shortLink(u) {
   let name = parts.length ? parts[parts.length - 1] : s;
   try { name = decodeURIComponent(name); } catch (e) { /* 保持原样 */ }
   return name.length > 26 ? name.slice(0, 24) + '…' : name;
+}
+
+// 网页优先显示页面标题，取不到才退回路径；本地文件始终用文件名。
+// 标题由服务端抓（前端 fetch 跨域读不到 body），每个地址每次会话只试一次。
+const linkTitleTried = new Set();
+
+function linkLabel(l) {
+  const raw = (l.title && String(l.title).trim()) || shortLink(l.url);
+  return raw.length > 26 ? raw.slice(0, 24) + '…' : raw;
+}
+
+function ensureLinkTitles() {
+  state.links.forEach((l) => {
+    if (l.title || !/^https?:\/\//i.test(l.url) || linkTitleTried.has(l.url)) return;
+    linkTitleTried.add(l.url);
+    fetch('api/linktitle?url=' + encodeURIComponent(l.url))
+      .then((r) => r.json())
+      .then((j) => {
+        if (!j || !j.ok || !j.title) return;
+        l.title = j.title;
+        renderLinkChips();
+      })
+      .catch(() => { /* 抓不到就保持路径名 */ });
+  });
 }
 
 function paintRepeatChips() {
@@ -1123,9 +1145,10 @@ function renderLinkChips() {
   box.hidden = state.links.length === 0;
   box.innerHTML = state.links.map((l, i) =>
     `<span class="link-chip" title="${esc(l.url)}">` +
-      `<span class="link-chip-name">${esc(shortLink(l.url))}</span>` +
+      `<span class="link-chip-name">${esc(linkLabel(l))}</span>` +
       `<button type="button" data-unlink="${i}" aria-label="移除">×</button>` +
     `</span>`).join('');
+  ensureLinkTitles();
 }
 
 // 仅接受网址与绝对路径；其余视为无效输入，避免被当作 file 链接写入
@@ -1348,6 +1371,7 @@ function openTaskEditor(id) {
   editor.draft = {
     dueDate: state.dueDate,
     dueTime: state.dueTime,
+    repeat: state.repeat,
     taskType: state.taskType,
     advance: state.advance,
     links: state.links.slice(),
@@ -1368,12 +1392,12 @@ function openTaskEditor(id) {
     : (typeof t.due === 'string' ? t.due : '');
   state.dueDate = when ? when.slice(0, 10) : '';
   state.dueTime = when.length >= 16 ? when.slice(11, 16) : '23:59';
+  state.repeat = typeof t.repeat === 'string' ? t.repeat : '';
   state.links = (t.links || []).map(normalizeLink).filter(Boolean);
   state.estimate = Number(t.estimate) > 0 ? Number(t.estimate) : 0;
   estUnit = state.estimate && state.estimate % 1440 === 0 ? 0
           : (state.estimate && state.estimate % 60 === 0 ? 1 : 2);
   estRaw = state.estimate ? String(trimNum(state.estimate / EST_UNITS[estUnit].min)) : '';
-  estTyped = false;                  // 编辑面板里是回填值，换单位要换算
 
   paintEst();
   syncTypeUI();
@@ -1385,6 +1409,7 @@ function openTaskEditor(id) {
   el.editFields.appendChild(el.dueField);
   el.editFields.appendChild(el.linkField);
   el.editChips.appendChild(el.linkChips);
+  paintRepeatChips();
 
   el.editTitle.value = t.title;
   el.editMask.hidden = false;
@@ -1410,6 +1435,7 @@ function closeTaskEditor() {
   if (d) {
     state.dueDate = d.dueDate;
     state.dueTime = d.dueTime;
+    state.repeat = d.repeat || '';
     state.links = d.links;
     state.estimate = d.estimate || 0;
     state.taskType = d.taskType || 'process';
@@ -1428,6 +1454,7 @@ function closeTaskEditor() {
   paintEst();
   syncTypeUI();
   renderLinkChips();
+  paintRepeatChips();
 }
 
 function saveTaskEditor() {
@@ -1463,6 +1490,8 @@ function saveTaskEditor() {
   t.estimate = state.estimate || 0;
   // 提醒任务的截止由开始 + 持续时间推出来，和 normalize 同一套算法
   t.due = remind ? dueOfRemind(t.Start, t.estimate) : when;
+  // 没有截止时间就派生不出下一期，重复设置一并清掉，和服务端的清洗规则一致
+  t.repeat = (t.due && state.repeat) ? state.repeat : '';
   t.links = state.links.slice();
 
   closeTaskEditor();
@@ -1567,10 +1596,58 @@ async function openSheet() {
     const res = await fetch('/api/info');
     const info = await res.json();
     el.infoPath.textContent = info.dataFile || '未知';
+    if (el.versionDesc && info.version) {
+      el.versionDesc.textContent = '当前版本 v' + info.version;
+    }
   } catch (e) {
     el.infoPath.textContent = '读取失败';
   }
   refreshBackups();
+}
+
+/* ---------------------------------------------------------------- 检查更新 */
+
+// 只查版本号，不下载。镜像清单在 web/mirrors.json，改地址不用重新编译。
+let updatePage = '';
+
+function setUpdateMsg(text, kind) {
+  if (!el.updateMsg) return;
+  el.updateMsg.hidden = !text;
+  el.updateMsg.textContent = text;
+  el.updateMsg.classList.toggle('is-ok', kind === 'ok');
+  el.updateMsg.classList.toggle('is-err', kind === 'err');
+}
+
+async function checkUpdate() {
+  if (!el.btnCheckUpdate || el.btnCheckUpdate.disabled) return;
+  el.btnCheckUpdate.disabled = true;
+  el.btnCheckUpdate.textContent = '检查中…';
+  setUpdateMsg('', '');
+  try {
+    const res = await fetch('api/checkupdate');
+    const j = await res.json();
+    if (!j || !j.ok) {
+      setUpdateMsg('检查更新失败', 'err');
+      return;
+    }
+    if (j.newer) {
+      updatePage = j.page || 'https://github.com/Duawieh/GoGoSpot/releases';
+      el.updateText.textContent =
+        `当前 v${j.current}，最新 v${j.latest}。是否前往下载？`;
+      el.updateMask.hidden = false;
+    } else {
+      setUpdateMsg('当前已是最新版', 'ok');
+    }
+  } catch (e) {
+    setUpdateMsg('检查更新失败', 'err');
+  } finally {
+    el.btnCheckUpdate.disabled = false;
+    el.btnCheckUpdate.textContent = '检查更新';
+  }
+}
+
+function closeUpdateDialog() {
+  if (el.updateMask) el.updateMask.hidden = true;
 }
 
 /* ---------------------------------------------------------------- 悬浮清单开关 */
@@ -1795,7 +1872,6 @@ function bind() {
     const dot = v.indexOf('.');
     if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '');
     estRaw = v.slice(0, 7);
-    estTyped = true;                 // 从现在起这个数字是用户的意思
     el.estInput.value = estRaw;
   });
 
@@ -2106,6 +2182,18 @@ function bind() {
     if (e.target === el.sheetMask) closeSheet();
   });
   el.btnManualBackup.addEventListener('click', manualBackup);
+  el.btnCheckUpdate.addEventListener('click', checkUpdate);
+  el.btnUpdateClose.addEventListener('click', closeUpdateDialog);
+  el.btnUpdateCancel.addEventListener('click', closeUpdateDialog);
+  el.updateMask.addEventListener('click', (e) => {
+    if (e.target === el.updateMask) closeUpdateDialog();
+  });
+  el.btnUpdateGo.addEventListener('click', () => {
+    closeUpdateDialog();
+    if (!updatePage) return;
+    fetch('api/open?url=' + encodeURIComponent(updatePage), { method: 'POST' })
+      .catch(() => {});
+  });
   el.btnExport.addEventListener('click', exportJSON);
   el.btnImport.addEventListener('click', () => el.fileInput.click());
   el.fileInput.addEventListener('change', () => {
