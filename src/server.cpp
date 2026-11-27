@@ -16,6 +16,7 @@
 #include <shobjidl.h>
 #include <objbase.h>
 #include <winhttp.h>
+#include <zlib.h>
 
 #include "app.h"
 
@@ -51,6 +52,9 @@ using std::wstring;
 #include "server/link_title.inc"
 #include "server/mirror_protocol.inc"
 #include "server/update_check.inc"
+#include "server/zip.inc"
+#include "server/sha256.inc"
+#include "server/update_apply.inc"
 #include "server/routes.inc"
 #include "server/repeating_tasks.inc"
 #include "server/client.inc"

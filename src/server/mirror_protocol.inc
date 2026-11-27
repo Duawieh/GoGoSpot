@@ -9,6 +9,7 @@ struct MirrorCheck {
     bool   ok = false;
     string version;   // 规范成 x.y.z，不带 v
     string page;      // 可选的发布页
+    string assetUrl;  // 安装包下载地址，有才能自动更新
 };
 
 // "v1.0.10" / "1.0.10" / "GoGoSpot v1.0.10" → {1,0,10}
@@ -61,6 +62,22 @@ static bool versionFromGithubRelease(const string& body, MirrorCheck& m) {
 
     JVal* html = root.get("html_url");
     if (html && html->kind == JVal::Str) m.page = html->str;
+
+    // 资产里找便携包；名字不固定，按 GoGoSpot-*.zip 认
+    JVal* assets = root.get("assets");
+    if (assets && assets->kind == JVal::Arr) {
+        for (auto& a : assets->arr) {
+            if (a.kind != JVal::Obj) continue;
+            JVal* an = a.get("name");
+            JVal* au = a.get("browser_download_url");
+            if (!an || an->kind != JVal::Str || !au || au->kind != JVal::Str) continue;
+            const string& nm = an->str;
+            if (nm.compare(0, 9, "GoGoSpot-") != 0) continue;
+            if (nm.size() < 4 || nm.compare(nm.size() - 4, 4, ".zip") != 0) continue;
+            m.assetUrl = au->str;
+            break;
+        }
+    }
     return true;
 }
 

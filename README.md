@@ -1,6 +1,6 @@
 # GoGoSpot
 
-Windows 本地运行的**超轻量级**待办清单管理器，体积不足 1 MB。
+Windows 本地运行的**超轻量级**待办清单管理器，体积约 1 MB。
 不联网、不注册、无需装运行库。
 
 ## 运行
@@ -43,7 +43,7 @@ Windows 本地运行的**超轻量级**待办清单管理器，体积不足 1 MB
 - **提醒任务**：在任务开始时提醒。不能计时，因为不关心这件事何时结束。
 
 提醒任务同样可以填持续时间，作用是在别的任务计算紧急程度时给它留出这段时间；
-不填按 1 小时计，界面上不显示。它的截止时刻由开始时刻加持续时间推出，因此和其他任务一起参与负载计算。
+不填按 1 小时计，界面上不显示。它的截止时刻由开始时刻加持续时间推出，这段时间会计入其他任务的负载。
 
 在编辑弹窗里可以设置**提前提醒**分钟数，那是提醒任务的红色线。
 
@@ -54,7 +54,8 @@ Windows 本地运行的**超轻量级**待办清单管理器，体积不足 1 MB
 - **红**：已逾期，或剩余时间不足 min(本任务预估 + 30 分钟, 12 小时) 时
 - **黄**：剩余时间不足黄线时。黄线参考但不等同于该截止时刻之前所有任务的累计预估时间
 - 单条预估超过 24 小时的减半，视为已含休息计划
-- 提醒任务只有红和不急两档：剩余时间不足「提前提醒」分钟数时标红，不设就是到点才红，不亮黄
+- 提醒任务只有红和不急两档：剩余时间不足「提前提醒」分钟数时标红，不设就是到点才红，不亮黄；
+  也不参与负载定级，不影响截止更早的任务
 
 ### 从这里开始
 
@@ -80,19 +81,32 @@ Windows 本地运行的**超轻量级**待办清单管理器，体积不足 1 MB
 
 设置面板在控制台页面右上角，数据默认放在 exe 同级的 `data/` 目录。
 
-| 项 | 位置 | 说明 |
-|---|---|---|
-| `tasks.json` | `data/` | 任务数据 |
-| `settings.json` | `data/` | 设置：`widget` / `topmost` / `autostart` / `themeMode` |
-| `backups/` | `data/` | 每次覆盖前的快照，上限 40 份 |
-| `links` | 任务字段 | 关联材料 |
-| `startedAt` | 任务字段 | 进行中，毫秒时间戳 |
-| `pinned` | 任务字段 | 置顶 |
-| `repeat` | 任务字段 | `daily` / `weekly` / `biweekly` / `monthly` |
-| `route_origin_date` | 任务字段 | 循环锚点 |
-| `TaskType` | 任务字段 | `process` / `remind`，缺失按 `process` |
-| `Start` | 任务字段 | 提醒任务的开始时刻，与 `due` 同格式 |
-| `Advance` | 任务字段 | 提醒任务的提前提醒分钟数，缺失按 0 |
+| 文件 | 说明 |
+|---|---|
+| `tasks.json` | 任务数据 |
+| `settings.json` | 设置：`widget` / `topmost` / `autostart` / `themeMode` |
+| `backups/` | 自动备份，每天 10 / 16 / 22 点各一份，上限 40 份 |
+
+`tasks.json` 里每条任务的字段：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 唯一标识 |
+| `title` | 标题 |
+| `done` | 是否完成 |
+| `estimate` | 预估时长，分钟；0 表示不设 |
+| `due` | 截止时刻，`YYYY-MM-DDTHH:mm` |
+| `tags` | 标签 |
+| `links` | 关联材料 |
+| `startedAt` | 进行中，毫秒时间戳；0 表示没在计时 |
+| `pinned` | 置顶 |
+| `repeat` | `daily` / `weekly` / `biweekly` / `monthly` |
+| `route_origin_date` | 循环锚点 |
+| `TaskType` | `process` / `remind`，缺失按 `process` |
+| `Start` | 提醒任务的开始时刻，与 `due` 同格式 |
+| `Advance` | 提醒任务的提前提醒分钟数，缺失按 0 |
+| `createdAt` | 创建时刻 |
+| `completedAt` | 完成时刻，未完成为 `null` |
 
 ## 目录与编译
 
@@ -117,7 +131,7 @@ mkdir build
 windres -I src -I icons -i src/app.rc -o build/app.res.o -O coff
 g++ -std=c++17 -O2 -static -mwindows -o GoGoSpot.exe ^
     src/main.cpp src/server.cpp src/widget.cpp build/app.res.o ^
-    -lws2_32 -lwinhttp -lgdiplus -lgdi32 -luser32 -lshell32 -lole32 -limm32 -lcomdlg32
+    -lws2_32 -lwinhttp -lgdiplus -lgdi32 -luser32 -lshell32 -lole32 -limm32 -lcomdlg32 -lz
 ```
 
 `-static` 静态链接运行时，`-mwindows` 去掉命令行窗口。编译前需退出正在运行的程序。
@@ -133,14 +147,25 @@ g++ -std=c++17 -O2 -static -mwindows -o GoGoSpot.exe ^
 | GET | `/api/health`、`/api/info` | 存活探测 / 数据路径、版本、运行时长 |
 | GET / POST | `/api/settings` | 读写三个开关，body 形如 `{"topmost":true}` |
 | GET / POST | `/api/theme` | 主题三档，`?mode=light` / `dark` / `system` |
-| GET / PUT | `/api/tasks` | 读任务；覆盖写入（写前备份），body 必须是带 `tasks` 数组的对象 |
+| GET / PUT | `/api/tasks` | 读任务；覆盖写入，body 必须是带 `tasks` 数组的对象 |
 | GET | `/api/widget` | 悬浮清单用，纯文本，一行一条未完成任务 |
 | POST | `/api/toggle?id=`、`/api/start?id=&on=` | 翻转完成 / 标记或取消正在进行 |
 | POST | `/api/pin?id=&on=`、`/api/topmost?on=` | 任务置顶 / 悬浮清单置顶 |
 | POST | `/api/add?title=&due=&estimate=&links=&type=&start=&advance=` | 加一条任务，除 title 外均可省；`type=remind` 时用 `start`，links 用竖线分隔 |
 | POST | `/api/open?url=`、`/api/snooze?id=`、`/api/remove?id=` | 打开链接 / 推迟一天 / 删除 |
+| GET | `/api/linktitle?url=` | 抓网页标题，关联材料显示用；取不到返回空串 |
+| GET | `/api/checkupdate` | 按 `web/mirrors.json` 逐个镜像取版本号，只查不下载 |
 | GET | `/api/export`、`/api/backups` | 下载当前数据 / 列出历史备份 |
 | POST | `/api/backup`、`/api/restore`、`/api/deletebackup` | 备份 / 恢复 / 删备份 |
+
+镜像清单在 `web/mirrors.json`，跟程序一起下发。每项的 `type` 决定怎么取版本号：
+
+| type | 取值方式 |
+|---|---|
+| `github-release` | 读 GitHub Release API 的 `tag_name`；仓库一个 Release 都没发时自动退到 `/tags` |
+| `plain` | 整个响应体就是一个版本号 |
+
+版本号按 `x.y.z` 逐段数字比较，位数不限，`v` 前缀会被忽略。一个镜像都没取到才算检查失败。
 
 ## 当前使用限制
 

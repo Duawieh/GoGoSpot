@@ -93,6 +93,11 @@ void appNotify(const wchar_t* text);
 // 退出整个程序（含后台线程）
 void appQuit();
 
+// 更新完成后重启：退出清理都做完了再拉起新 exe，这时端口已经释放。
+// 参数由服务端填，main 只负责用它们启动。
+extern bool g_restartAfterQuit;
+extern wchar_t g_restartArgs[1024];
+
 // ---- 主题 ----
 
 // 主题模式：0 日间、1 夜间、2 跟随系统。控制台那个三档开关改的就是它

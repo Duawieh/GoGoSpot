@@ -757,6 +757,21 @@ static Response handleApi(const string& method, const string& path,
     }
     // 检查更新：逐个镜像取版本号，只查不下载
     if (path == "/api/checkupdate") return apiCheckUpdate();
+    // 下载与替换
+    if (path == "/api/update/start") {
+        if (method != "POST") return jsonError(405, "use POST");
+        auto itU = q.find("url");
+        auto itS = q.find("sha");
+        auto itV = q.find("version");
+        return apiUpdateStart(itU == q.end() ? string() : itU->second,
+                              itS == q.end() ? string() : itS->second,
+                              itV == q.end() ? string() : itV->second);
+    }
+    if (path == "/api/update/progress") return apiUpdateProgress();
+    if (path == "/api/update/apply") {
+        if (method != "POST") return jsonError(405, "use POST");
+        return apiUpdateApply();
+    }
     if (path == "/api/settings") {
         auto dump = []() {
             return string("\"widget\":") + (gWidgetEnabled ? "true" : "false") +

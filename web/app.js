@@ -1631,6 +1631,9 @@ async function openSheet() {
 
 // 只查版本号，不下载。镜像清单在 web/mirrors.json，改地址不用重新编译。
 let updatePage = '';
+let updateAsset = '';
+let updateVersion = '';
+let updateTimer = null;
 
 function setUpdateMsg(text, kind) {
   if (!el.updateMsg) return;
@@ -1654,8 +1657,16 @@ async function checkUpdate() {
     }
     if (j.newer) {
       updatePage = j.page || 'https://github.com/Duawieh/GoGoSpot/releases';
-      el.updateText.textContent =
-        `当前 v${j.current}，最新 v${j.latest}。是否前往下载？`;
+      updateAsset = j.asset || '';
+      updateVersion = j.latest || '';
+      el.updateText.textContent = updateAsset
+        ? `当前 v${j.current}，最新 v${j.latest}。是否更新？`
+        : `当前 v${j.current}，最新 v${j.latest}。是否前往下载？`;
+      el.btnUpdateGo.textContent = updateAsset ? '更新' : '前往';
+      el.btnUpdateGo.disabled = false;
+      el.btnUpdateCancel.disabled = false;
+      el.btnUpdateGo.hidden = false;
+      el.btnUpdateCancel.textContent = '取消';
       el.updateMask.hidden = false;
     } else {
       setUpdateMsg('当前已是最新版', 'ok');
@@ -1668,7 +1679,84 @@ async function checkUpdate() {
   }
 }
 
+// 点「更新」：有安装包地址就下载，没有就打开下载页
+async function startUpdate() {
+  if (!updateAsset) {
+    if (updatePage) {
+      fetch('api/open?url=' + encodeURIComponent(updatePage), { method: 'POST' }).catch(() => {});
+    }
+    closeUpdateDialog();
+    return;
+  }
+
+  el.btnUpdateGo.disabled = true;
+  el.btnUpdateCancel.disabled = true;
+  el.btnUpdateGo.textContent = '下载中…';
+  el.updateText.textContent = '正在下载新版本…';
+
+  try {
+    const url = 'api/update/start?url=' + encodeURIComponent(updateAsset) +
+                '&version=' + encodeURIComponent(updateVersion);
+    const j = await (await fetch(url, { method: 'POST' })).json();
+    if (!j || !j.ok) throw new Error((j && j.error) || 'start failed');
+  } catch (e) {
+    el.updateText.textContent = '下载启动失败：' + (e.message || '未知原因');
+    el.btnUpdateGo.disabled = false;
+    el.btnUpdateCancel.disabled = false;
+    el.btnUpdateGo.textContent = '重试';
+    return;
+  }
+  pollUpdate();
+}
+
+function pollUpdate() {
+  if (updateTimer) clearTimeout(updateTimer);
+  updateTimer = setTimeout(async () => {
+    try {
+      const j = await (await fetch('api/update/progress')).json();
+      if (!j || !j.ok) { pollUpdate(); return; }
+
+      if (j.phase === 1) {
+        const pct = j.total > 0 ? Math.round(j.done * 100 / j.total) : 0;
+        el.updateText.textContent = j.total > 0
+          ? `正在下载 ${pct}%`
+          : `正在下载 ${(j.done / 1048576).toFixed(1)} MB`;
+        pollUpdate();
+      } else if (j.phase === 2 || j.phase === 3) {
+        el.updateText.textContent = '校验并解压…';
+        pollUpdate();
+      } else if (j.phase === 4) {
+        el.updateText.textContent = '准备替换文件…';
+        applyUpdate();
+      } else if (j.phase === 5) {
+        el.updateText.textContent = '更新失败：' + (j.message || '未知原因');
+        el.btnUpdateGo.disabled = false;
+        el.btnUpdateCancel.disabled = false;
+        el.btnUpdateGo.textContent = '重试';
+      } else {
+        pollUpdate();
+      }
+    } catch (e) {
+      pollUpdate();
+    }
+  }, 500);
+}
+
+async function applyUpdate() {
+  try {
+    await fetch('api/update/apply', { method: 'POST' });
+  } catch (e) {
+    // 进程退出会断开连接，这正是预期
+  }
+  if (updateTimer) { clearTimeout(updateTimer); updateTimer = null; }
+  el.updateText.textContent = '更新完成，程序正在重启。没看到窗口的话，手动打开一次即可。';
+  el.btnUpdateGo.hidden = true;
+  el.btnUpdateCancel.textContent = '关闭';
+  el.btnUpdateCancel.disabled = false;
+}
+
 function closeUpdateDialog() {
+  if (updateTimer) { clearTimeout(updateTimer); updateTimer = null; }
   if (el.updateMask) el.updateMask.hidden = true;
 }
 
@@ -2210,12 +2298,7 @@ function bind() {
   el.updateMask.addEventListener('click', (e) => {
     if (e.target === el.updateMask) closeUpdateDialog();
   });
-  el.btnUpdateGo.addEventListener('click', () => {
-    closeUpdateDialog();
-    if (!updatePage) return;
-    fetch('api/open?url=' + encodeURIComponent(updatePage), { method: 'POST' })
-      .catch(() => {});
-  });
+  el.btnUpdateGo.addEventListener('click', startUpdate);
   el.btnExport.addEventListener('click', exportJSON);
   el.btnImport.addEventListener('click', () => el.fileInput.click());
   el.fileInput.addEventListener('change', () => {

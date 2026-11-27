@@ -18,7 +18,7 @@ static Response apiCheckUpdate() {
     parseVersionTriple(GOGOSPOT_VERSION, cur);
 
     string results;
-    string bestVer, bestPage;
+    string bestVer, bestPage, bestAsset;
     int best[3] = {0, 0, 0};
     bool haveBest = false;
     int okCount = 0;
@@ -64,6 +64,7 @@ static Response apiCheckUpdate() {
                 best[0] = v[0]; best[1] = v[1]; best[2] = v[2];
                 bestVer = m.version;
                 bestPage = m.page;
+                bestAsset = m.assetUrl;
                 haveBest = true;
             }
         }
@@ -90,6 +91,8 @@ static Response apiCheckUpdate() {
     jsonEscapeInto(bestVer, out);
     out += "\",\"page\":\"";
     jsonEscapeInto(bestPage, out);
+    out += "\",\"asset\":\"";
+    jsonEscapeInto(bestAsset, out);
     out += "\",\"newer\":";
     out += (compareVersion(best, cur) > 0) ? "true" : "false";
     out += ",\"results\":[";

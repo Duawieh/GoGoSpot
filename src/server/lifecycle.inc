@@ -5,6 +5,7 @@ int serverStart(int argc, char** argv) {
     bool autoOpen = true;
     string dataArg;
     int portArg = 0;
+    int waitPid = 0;
 
     for (int i = 1; i < argc; ++i) {
         string a = argv[i];
@@ -19,6 +20,29 @@ int serverStart(int argc, char** argv) {
                 pauseBeforeExit();
                 return -1;
             }
+        } else if (a.rfind("--wait-pid=", 0) == 0) {
+            waitPid = atoi(a.c_str() + 11);
+        }
+    }
+
+    // 记下这次是怎么启动的，更新后重启要原样带过去。
+    // 含空格的参数（比如安装路径）要补回引号，否则命令行会被拆错。
+    gLaunchArgs.clear();
+    for (int i = 1; i < argc; ++i) {
+        string a = argv[i];
+        if (a.rfind("--wait-pid=", 0) == 0) continue;
+        if (!gLaunchArgs.empty()) gLaunchArgs += L" ";
+        wstring w = u8tow(a);
+        if (w.find(L' ') != wstring::npos) gLaunchArgs += L"\"" + w + L"\"";
+        else gLaunchArgs += w;
+    }
+
+    // 更新后自启：先等旧进程退干净，端口释放了再走单实例检测
+    if (waitPid > 0) {
+        HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)waitPid);
+        if (h) {
+            WaitForSingleObject(h, 10000);
+            CloseHandle(h);
         }
     }
 
@@ -30,6 +54,9 @@ int serverStart(int argc, char** argv) {
     gDataFile = gDataDir + L"\\tasks.json";
     gBackupDir = gDataDir + L"\\backups";
     gSettingsFile = gDataDir + L"\\settings.json";
+
+    // 上次更新留下的 .old / .update 在这里清掉；删不掉就跳过，不影响启动
+    sweepUpdateLeftovers();
 
     // --data 指定另一份数据文件，配合 --port 可以并行开多个互不干扰的实例。
     // 设置文件和备份目录都跟着数据目录走，否则便携副本会改到正式安装的那份设置。
@@ -93,11 +120,15 @@ int serverStart(int argc, char** argv) {
         }
     }
 
+    // 更新后重启时，旧进程可能还没走完 closesocket，这里给几次重试
     SOCKET listener = INVALID_SOCKET;
     int port = 0;
-    for (int p = portStart; p <= portEnd; ++p) {
-        listener = makeListener(p);
-        if (listener != INVALID_SOCKET) { port = p; break; }
+    for (int attempt = 0; attempt < 4 && listener == INVALID_SOCKET; ++attempt) {
+        for (int p = portStart; p <= portEnd; ++p) {
+            listener = makeListener(p);
+            if (listener != INVALID_SOCKET) { port = p; break; }
+        }
+        if (listener == INVALID_SOCKET) Sleep(250);
     }
     if (listener == INVALID_SOCKET) {
         printf("  [错误] %d-%d 端口均被占用，无法启动。\n\n", portStart, portEnd);
