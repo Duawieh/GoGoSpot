@@ -297,20 +297,42 @@ function parseTags(raw) {
     .slice(0, 6);
 }
 
-// 显示只到分钟：拆成 天 / 小时 / 分 三段整数，不出现 1.5 天，也不出现秒。
-// 存储值精确到秒，此处四舍五入到分钟；不足一分钟按 1 分显示，避免出现“0 分”
+// 分钟数 → 天 / 小时 / 分。所有时长文案都走这里，避免各处各写一遍取整。
+// 存储值精确到秒，构造时四舍五入到分钟；不足一分钟按 1 分，避免出现「0 分」。
+class Duration {
+  constructor(minutes) {
+    const raw = Number(minutes) || 0;
+    let total = Math.round(raw);
+    if (raw > 0 && total < 1) total = 1;
+    if (total < 0) total = 0;
+    this.total = total;
+    this.days = Math.floor(total / 1440);
+    this.hours = Math.floor((total % 1440) / 60);
+    this.minutes = total % 60;
+  }
+
+  get empty() { return this.total <= 0; }
+
+  // unit 只影响「分」的写法：短文案用「分」，长文案用「分钟」
+  text(unit = 'short') {
+    if (this.empty) return '';
+    const mUnit = unit === 'long' ? '分钟' : '分';
+    const out = [];
+    if (this.days) out.push(this.days + ' 天');
+    if (this.hours) out.push(this.hours + ' 小时');
+    if (this.minutes) out.push(this.minutes + ' ' + mUnit);
+    return out.join(' ');
+  }
+}
+
 function fmtDuration(min) {
-  if (!min) return '';
-  let total = Math.round(min);
-  if (total < 1) total = 1;
-  const d = Math.floor(total / 1440);
-  const h = Math.floor((total % 1440) / 60);
-  const m = total % 60;
-  const out = [];
-  if (d) out.push(d + ' 天');
-  if (h) out.push(h + ' 小时');
-  if (m) out.push(m + ' 分');
-  return out.join(' ');
+  return new Duration(min).text();
+}
+
+// 提醒任务的提前量：0 表示到点，其余写清提前多久
+function advanceLabel(min) {
+  const d = new Duration(min);
+  return d.empty ? '到点提醒' : `提前 ${d.text('long')}提醒`;
 }
 
 function fmtSize(n) {
@@ -693,7 +715,7 @@ function taskHTML(t) {
   const meta = [];
   if (remind) {
     // 持续时间只为别的任务预留时间；没填就按 1 小时算，但不必写出来
-    meta.push('<span class="m-rep">提醒</span>');
+    meta.push(`<span class="m-rep">${esc(advanceLabel(t.Advance))}</span>`);
     if (t.estimate) meta.push(`<span class="m-est">持续 ${esc(fmtDuration(t.estimate))}</span>`);
   } else {
     meta.push(t.estimate

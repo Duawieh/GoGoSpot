@@ -1,4 +1,4 @@
-// 预估单位切换：用户自己打的数字只换乘数，回填的数字才做换算
+// 预估单位切换：换单位只改乘数，数字一律原样保留，等效分钟数到提交时才算
 const { chromium } = require('playwright');
 
 const BASE = process.env.GOGOSPOT_BASE || 'http://127.0.0.1:8770/';
@@ -43,18 +43,29 @@ const check = (name, ok, detail = '') => {
   check('手打数字换单位不改数字', v1 === '2', `${u0} -> ${u1}, 值=${v1}`);
   check('单位确实换了', u0 !== u1, `${u0} -> ${u1}`);
 
-  await page.click('#estUnitBtn');                 // 日 -> 时
+  await page.click('#estUnitBtn');                 // 分 -> 日
   await page.waitForTimeout(150);
   check('再换一次数字还是 2', (await val()) === '2', `值=${await val()}`);
-  await page.keyboard.press('Escape');
+
+  await page.click('#estUnitBtn');                 // 日 -> 时
   await page.waitForTimeout(150);
+  check('第三次换单位数字仍是 2', (await val()) === '2', `值=${await val()}`);
+
+  // 提交时才按当前单位换算：2 时 = 120 分
+  await page.fill('#taskInput', '单位换算');
+  await page.press('#taskInput', 'Enter');
+  await page.waitForTimeout(700);
+  const saved = await (await fetch(BASE + 'api/tasks')).json();
+  const t = (saved.tasks || []).find((x) => x.title === '单位换算');
+  check('保存时按当前单位算分钟', t && t.estimate === 120,
+    'estimate=' + (t && t.estimate));
 
   // ---- 回填的数字
-  await page.locator('#list .task').first().locator('[data-edit]').click();
+  await page.locator('#list .task').filter({ hasText: '已有 90 分钟的任务' })
+    .locator('[data-edit]').click();
   await page.waitForTimeout(400);
   check('编辑面板打开', await page.locator('#editMask').isVisible(), '');
 
-  // 直接走新建流程回填不现实，改为：在编辑面板里看 90 分钟怎么显示
   const editEst = page.locator('#editFields #estInput');
   if (await editEst.count()) {
     await editEst.click();
@@ -65,10 +76,10 @@ const check = (name, ok, detail = '') => {
     await page.waitForTimeout(150);
     const after = await page.locator('#editFields #estUnitBtn').textContent();
     const afterVal = await editEst.inputValue();
-    check('回填的数字换单位做换算', beforeVal !== afterVal,
+    check('回填的数字换单位也不改数字', beforeVal === afterVal,
       `${beforeVal}${before} -> ${afterVal}${after}`);
   } else {
-    check('回填的数字换单位做换算', false, '找不到编辑面板的预估输入框');
+    check('回填的数字换单位也不改数字', false, '找不到编辑面板的预估输入框');
   }
 
   await browser.close();

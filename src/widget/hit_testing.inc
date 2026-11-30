@@ -168,9 +168,13 @@ static int hitEstPicker(int cx, int cy) {
     return 0;
 }
 
-// 打开时把上次确定的值拆成 日 / 时 / 分，没设过就默认 1 小时
-static void openEstPicker() {
-    int v = g_editEstCustom > 0 ? g_editEstCustom : 60;
+// 打开时把上次确定的值拆成 日 / 时 / 分，没设过就默认一小时。
+// forAdvance：这次改的是提醒任务的提前量，确定后写回 g_editAdv。
+static void openEstPicker(bool forAdvance) {
+    g_pickingAdv = forAdvance;
+    int v;
+    if (forAdvance) v = g_editAdvCustom > 0 ? g_editAdvCustom : 10;
+    else            v = g_editEstCustom > 0 ? g_editEstCustom : 60;
     g_estDay = v / 1440;
     g_estHour = (v % 1440) / 60;
     g_estMinute = v % 60;
@@ -182,16 +186,25 @@ static void openEstPicker() {
 static void applyEstPicker() {
     int total = g_estDay * 1440 + g_estHour * 60 + g_estMinute;
     if (total > 99999) total = 99999;         // 和服务端的上限对齐
-    g_editEstCustom = total;
-    g_editEst = (total > 0) ? EST_CUSTOM : -1;  // 全填 0 就是不设
+    if (g_pickingAdv) {
+        g_editAdvCustom = total;
+        g_editAdv = (total > 0) ? ADV_CUSTOM : -1;  // 全填 0 就是不提前
+    } else {
+        g_editEstCustom = total;
+        g_editEst = (total > 0) ? EST_CUSTOM : -1;  // 全填 0 就是不设
+    }
     g_pickingEst = false;
+    g_pickingAdv = false;
 }
 
-// 点在哪个选项上：返回 row*100+i（0=类型 1=时间 2=预估），没点中返回 -1
+// 点在哪个选项上：返回 row*100+i（0=类型 1=时间 2=预估或提前量），没点中返回 -1
 static int hitChip(int cx, int cy) {
     if (!g_editing) return -1;
     for (int row = 0; row < 3; ++row) {
-        int n = (row == 0) ? TYPE_CHIPS : (row == 1 ? 5 : EST_CHIPS);
+        int n;
+        if (row == 0)      n = TYPE_CHIPS;
+        else if (row == 1) n = 5;
+        else               n = (g_editType == 1) ? ADV_CHIPS : EST_CHIPS;
         for (int i = 0; i < n; ++i) {
             RectF r = chipRect(row, i, n);
             if (inRect(cx, cy, r.X, r.Y, r.Width, r.Height)) return row * 100 + i;

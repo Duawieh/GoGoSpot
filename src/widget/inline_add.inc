@@ -169,6 +169,7 @@ static void startEdit() {
     g_editDue = 4;                           // 默认不设截止
     g_editType = 0;                          // 默认过程任务
     g_editEst = 1;                           // 默认 1 小时，最后一格可以选「不设」
+    g_editAdv = -1;                          // 提醒任务默认到点才提醒
     g_customDue.clear();
     g_pickingDate = false;
     g_pickingEst = false;
@@ -222,6 +223,7 @@ static void stashEdit() {
     g_draft.url = g_editUrl;
     g_draft.due = g_editDue;
     g_draft.est = g_editEst;
+    g_draft.adv = g_editAdv;
     g_draft.caret = g_caret;
     g_draft.links = g_editLinks;
 }
@@ -232,6 +234,7 @@ static void restoreEdit() {
     g_editUrl = g_draft.url;
     g_editDue = g_draft.due;
     g_editEst = (g_draft.est >= -1 && g_draft.est < EST_CHIPS) ? g_draft.est : 1;
+    g_editAdv = (g_draft.adv >= -1 && g_draft.adv < ADV_CHIPS) ? g_draft.adv : -1;
     g_caret = g_draft.caret;
     g_editLinks = g_draft.links;
 }
@@ -282,6 +285,15 @@ static void finishEdit(bool commit, bool keepDraft) {
             else if (g_editEst == EST_CUSTOM)             estMin = g_editEstCustom;
             if (estMin < 0) estMin = 0;
             path += L"&estimate=" + std::to_wstring(estMin);
+
+            // 提醒任务的提前量；过程任务不传，服务端按 0 处理
+            if (g_editType == 1) {
+                int adv = 0;
+                if (g_editAdv >= 0 && g_editAdv < ADV_CUSTOM) adv = ADV_MIN[g_editAdv];
+                else if (g_editAdv == ADV_CUSTOM)             adv = g_editAdvCustom;
+                if (adv < 0) adv = 0;
+                path += L"&advance=" + std::to_wstring(adv);
+            }
             string body;
             httpRequest(L"POST", path, body);
 
@@ -1088,11 +1100,17 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                         int i = chip - 100;
                         if (i == 3) openCalendar();          // 自定义：开日历
                         else g_editDue = i;
-                    } else {                                 // 预估那一排
+                    } else {                                 // 最后一排：预估或提前量
                         int i = chip - 200;
-                        if (i == EST_CUSTOM) openEstPicker();
-                        else if (i == EST_CHIPS - 1) g_editEst = -1;   // 不设
-                        else g_editEst = i;
+                        if (g_editType == 1) {
+                            if (i == ADV_CUSTOM) openEstPicker(true);
+                            else if (i == ADV_CHIPS - 1) g_editAdv = -1;   // 不设，到点才提醒
+                            else g_editAdv = i;
+                        } else {
+                            if (i == EST_CUSTOM) openEstPicker(false);
+                            else if (i == EST_CHIPS - 1) g_editEst = -1;   // 不设
+                            else g_editEst = i;
+                        }
                     }
                     InvalidateRect(h, nullptr, FALSE);
                     return 0;

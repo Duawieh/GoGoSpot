@@ -165,7 +165,7 @@ static bool    g_menuOpen = false;
 struct EditDraft {
     bool valid = false;
     wstring title, customDue, url;
-    int due = 4, est = 1;
+    int due = 4, est = 1, adv = -1;
     int caret = 0;
     std::vector<wstring> links;
 };
@@ -185,6 +185,16 @@ static const wchar_t* EST_LABEL[5] = { L"30分", L"1时", L"2时", L"自定义",
 static const int    EST_CHIPS = 5;
 static const int    EST_CUSTOM = 3;          // “自定义”那一格的下标
 static const wchar_t* DUE_LABEL[5] = { L"今天", L"明天", L"后天", L"自定义", L"不设" };
+
+// 提醒任务的提前量：同一排位置换成语义不同的档位。
+// adv：0/1/2 常用档，3 自定义，-1 不设（到点才提醒）
+static const int    ADV_MIN[3] = { 10, 30, 60 };
+static const wchar_t* ADV_LABEL[5] = { L"10分", L"30分", L"1时", L"自定义", L"不设" };
+static const int    ADV_CHIPS = 5;
+static const int    ADV_CUSTOM = 3;
+static int     g_editAdv = -1;
+static int     g_editAdvCustom = 10;      // 确定下来的自定义提前分钟数
+static bool    g_pickingAdv = false;      // 自定义面板这次是给提前量用的
 
 // 任务类型：过程任务在结束时提醒、可计时；提醒任务在开始时提醒、不可计时。
 // 不选就是过程任务，和没有 TaskType 字段的老数据一致。

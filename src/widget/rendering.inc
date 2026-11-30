@@ -585,16 +585,24 @@ static void paintEditPanel(Graphics& g) {
         }
     }
 
-    // 预估。-1 落在“不设”那一格，自定义落在“自定义”那一格
-    drawText(g, L"预估", smallFont(),
+    // 最后一排：过程任务填预估，提醒任务填提前量，档位和语义都不一样
+    const bool advRow = (g_editType == 1);
+    drawText(g, advRow ? L"提前" : L"预估", smallFont(),
              RectF((REAL)SHADOW + 10, (REAL)SHADOW + panelEstTop(), 30, (REAL)CHIP_H),
              pal().textFaint, true, 0);
-    int onEst = (g_editEst < 0) ? (EST_CHIPS - 1)
-              : (g_editEst == EST_CUSTOM ? EST_CUSTOM : g_editEst);
-    for (int i = 0; i < EST_CHIPS; ++i) {
-        RectF r = chipRect(2, i, EST_CHIPS);
+    int chipCount = advRow ? ADV_CHIPS : EST_CHIPS;
+    int onChip;
+    if (advRow) {
+        onChip = (g_editAdv < 0) ? (ADV_CHIPS - 1)
+               : (g_editAdv == ADV_CUSTOM ? ADV_CUSTOM : g_editAdv);
+    } else {
+        onChip = (g_editEst < 0) ? (EST_CHIPS - 1)
+               : (g_editEst == EST_CUSTOM ? EST_CUSTOM : g_editEst);
+    }
+    for (int i = 0; i < chipCount; ++i) {
+        RectF r = chipRect(2, i, chipCount);
         r.X += SHADOW; r.Y += SHADOW;
-        paintChip(g, r, EST_LABEL[i], i == onEst);
+        paintChip(g, r, advRow ? ADV_LABEL[i] : EST_LABEL[i], i == onChip);
     }
 
     if (g_pickMenu) paintPickMenu(g);
@@ -826,7 +834,7 @@ static void paintEstPicker(Graphics& g) {
     g.FillRectangle(&bg, (REAL)SHADOW, (REAL)(SHADOW + TITLE_H),
                     (REAL)CARD_W, (REAL)(CARD_H - TITLE_H));
 
-    drawText(g, L"自定义预估", bodyFont(),
+    drawText(g, g_pickingAdv ? L"自定义提前量" : L"自定义预估", bodyFont(),
              RectF((REAL)SHADOW + 20, (REAL)SHADOW + 52, (REAL)CARD_W - 40, 26),
              pal().text, true, 1);
 
