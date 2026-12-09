@@ -237,6 +237,12 @@ function urgencyOf(t) {
   return b ? b.tier : 0;
 }
 
+// 小时数按半小时一档向下取整：3h50m 记作 3.5，3h20m 记作 3，不向上凑整
+function halfHour(min) {
+  const halves = Math.floor(min / 30);
+  return halves % 2 ? (halves - 1) / 2 + '.5' : String(halves / 2);
+}
+
 // 提醒任务显示的是开始时刻：什么时候开始，比什么时候结束更值得看
 function remindInfo(start) {
   const dt = parseDue(start);
@@ -247,12 +253,11 @@ function remindInfo(start) {
   if (diff <= 0) return { text: `已开始 ${clock}`, cls: 'overdue' };
 
   // 提醒任务没有黄色档，这里的 cls 只用来标「已开始」，临开始也不染黄
-  const min = Math.round(diff / 60000);
+  const min = Math.floor(diff / 60000);
   if (min < 60) return { text: `${min} 分钟后开始`, cls: '' };
-  const h = min / 60;
-  if (h < 12) return { text: `${Math.round(h)} 小时后开始`, cls: '' };
-  if (h < 48) return { text: `明天 ${clock} 开始`, cls: '' };
-  return { text: `${Math.round(h / 24)} 天后开始`, cls: '' };
+  if (min < 720) return { text: `${halfHour(min)} 小时后开始`, cls: '' };
+  if (min < 2880) return { text: `明天 ${clock} 开始`, cls: '' };
+  return { text: `${Math.floor(min / 1440)} 天后开始`, cls: '' };
 }
 
 function dueInfo(due) {
@@ -265,17 +270,15 @@ function dueInfo(due) {
   const clock = `${hh}:${mm}`;
 
   if (diffMs < 0) {
-    const overMin = Math.round(-diffMs / 60000);
+    const overMin = Math.floor(-diffMs / 60000);
     if (overMin < 60) return { text: `逾期 ${overMin} 分钟`, cls: 'overdue' };
-    const overH = overMin / 60;
-    if (overH < 24) return { text: `逾期 ${Math.round(overH)} 小时`, cls: 'overdue' };
-    return { text: `逾期 ${Math.round(overH / 24)} 天`, cls: 'overdue' };
+    if (overMin < 1440) return { text: `逾期 ${halfHour(overMin)} 小时`, cls: 'overdue' };
+    return { text: `逾期 ${Math.floor(overMin / 1440)} 天`, cls: 'overdue' };
   }
 
-  const remainMin = Math.round(diffMs / 60000);
+  const remainMin = Math.floor(diffMs / 60000);
   if (remainMin < 60) return { text: `还剩 ${remainMin} 分钟`, cls: 'soon' };
-  const remainH = remainMin / 60;
-  if (remainH < 12) return { text: `还剩 ${Math.round(remainH)} 小时`, cls: 'soon' };
+  if (remainMin < 720) return { text: `还剩 ${halfHour(remainMin)} 小时`, cls: 'soon' };
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = new Date(dt); day.setHours(0, 0, 0, 0);

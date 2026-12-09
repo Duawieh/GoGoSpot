@@ -314,6 +314,13 @@ static void msToLocal(long long ms, SYSTEMTIME& st) {
     FileTimeToSystemTime(&local, &st);
 }
 
+// 小时数按半小时一档向下取整：3h50m 记作 3.5，3h20m 记作 3，不向上凑整
+static wstring halfHourText(long long minutes) {
+    long long halves = minutes / 30;
+    if (halves % 2 == 0) return std::to_wstring(halves / 2);
+    return std::to_wstring(halves / 2) + L".5";
+}
+
 // 任务行右侧那一小段时间文字
 // 提醒任务看的是开始时刻：它什么时候开始，比什么时候结束更值得显示
 static wstring dueText(const Task& t) {
@@ -326,19 +333,17 @@ static wstring dueText(const Task& t) {
         if (remind) return L"已开始";
         long long overMin = (-remain) / 60000LL;
         if (overMin < 60) return L"逾期";
-        long long overH = overMin / 60;
-        if (overH < 24) return L"逾期 " + std::to_wstring(overH) + L"h";
-        return L"逾期 " + std::to_wstring(overH / 24) + L"d";
+        if (overMin < 1440) return L"逾期 " + halfHourText(overMin) + L"h";
+        return L"逾期 " + std::to_wstring(overMin / 1440) + L"d";
     }
 
     long long min = remain / 60000LL;
-    if (min < 60) return std::to_wstring(min) + (remind ? L"min 后开始" : L"min");
-    long long h = min / 60;
-    if (h < 24) return std::to_wstring(h) + (remind ? L"h 后开始" : L"h");
+    if (min < 60) return std::to_wstring(min) + (remind ? L"m 后开始" : L"m");
+    if (min < 1440) return halfHourText(min) + (remind ? L"h 后开始" : L"h");
 
     SYSTEMTIME st{};
     msToLocal(when, st);
-    long long d = h / 24;
+    long long d = min / 1440;
     if (d < 7) return std::to_wstring(d) + (remind ? L"d 后开始" : L"d");
     return std::to_wstring(st.wMonth) + L"/" + std::to_wstring(st.wDay) + (remind ? L" 开始" : L"");
 }
