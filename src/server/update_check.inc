@@ -18,7 +18,7 @@ static Response apiCheckUpdate() {
     parseVersionTriple(GOGOSPOT_VERSION, cur);
 
     string results;
-    string bestVer, bestPage, bestAsset;
+    string bestVer, bestPage, bestAsset, bestShaUrl, bestSha;
     int best[3] = {0, 0, 0};
     bool haveBest = false;
     int okCount = 0;
@@ -65,6 +65,7 @@ static Response apiCheckUpdate() {
                 bestVer = m.version;
                 bestPage = m.page;
                 bestAsset = m.assetUrl;
+                bestShaUrl = m.shaUrl;
                 haveBest = true;
             }
         }
@@ -82,6 +83,26 @@ static Response apiCheckUpdate() {
         results += '}';
     }
 
+    // 有 .sha256 就取回来，只要前 64 个十六进制字符（兼容 "hash  filename" 写法）；
+    // 取不到就留空，下载后不做哈希校验，不影响更新
+    if (!bestShaUrl.empty()) {
+        HttpReply rep = httpGetText(u8tow(bestShaUrl), 5000, 4096,
+                                    L"Accept: text/plain\r\nUser-Agent: GoGoSpot\r\n");
+        if (rep.ok && rep.status >= 200 && rep.status < 300) {
+            for (char c : rep.body) {
+                if (c >= 'A' && c <= 'F') c = (char)(c + 32);
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+                if (hex) {
+                    bestSha += c;
+                    if (bestSha.size() == 64) break;
+                } else if (!bestSha.empty()) {
+                    break;
+                }
+            }
+            if (bestSha.size() != 64) bestSha.clear();
+        }
+    }
+
     // 一个都没成功才算失败；部分成功就按成功的那个比
     if (okCount == 0) return jsonError(502, "all mirrors failed");
 
@@ -93,6 +114,8 @@ static Response apiCheckUpdate() {
     jsonEscapeInto(bestPage, out);
     out += "\",\"asset\":\"";
     jsonEscapeInto(bestAsset, out);
+    out += "\",\"sha\":\"";
+    jsonEscapeInto(bestSha, out);
     out += "\",\"newer\":";
     out += (compareVersion(best, cur) > 0) ? "true" : "false";
     out += ",\"results\":[";

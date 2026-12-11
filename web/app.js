@@ -1636,6 +1636,7 @@ async function openSheet() {
 let updatePage = '';
 let updateAsset = '';
 let updateVersion = '';
+let updateSha = '';
 let updateTimer = null;
 
 function setUpdateMsg(text, kind) {
@@ -1662,6 +1663,7 @@ async function checkUpdate() {
       updatePage = j.page || 'https://github.com/Duawieh/GoGoSpot/releases';
       updateAsset = j.asset || '';
       updateVersion = j.latest || '';
+      updateSha = j.sha || '';
       el.updateText.textContent = updateAsset
         ? `当前 v${j.current}，最新 v${j.latest}。是否更新？`
         : `当前 v${j.current}，最新 v${j.latest}。是否前往下载？`;
@@ -1698,8 +1700,10 @@ async function startUpdate() {
   el.updateText.textContent = '正在下载新版本…';
 
   try {
-    const url = 'api/update/start?url=' + encodeURIComponent(updateAsset) +
-                '&version=' + encodeURIComponent(updateVersion);
+    let url = 'api/update/start?url=' + encodeURIComponent(updateAsset) +
+              '&version=' + encodeURIComponent(updateVersion);
+    // 镜像给了校验值就带上，服务端下完会比对；没有就只做结构校验
+    if (updateSha) url += '&sha=' + encodeURIComponent(updateSha);
     const j = await (await fetch(url, { method: 'POST' })).json();
     if (!j || !j.ok) throw new Error((j && j.error) || 'start failed');
   } catch (e) {

@@ -10,6 +10,7 @@ struct MirrorCheck {
     string version;   // 规范成 x.y.z，不带 v
     string page;      // 可选的发布页
     string assetUrl;  // 安装包下载地址，有才能自动更新
+    string shaUrl;    // 同版本包的 .sha256 地址，没有就空着
 };
 
 // "v1.0.10" / "1.0.10" / "GoGoSpot v1.0.10" → {1,0,10}
@@ -66,6 +67,7 @@ static bool versionFromGithubRelease(const string& body, MirrorCheck& m) {
     // 资产里找便携包；名字不固定，按 GoGoSpot-*.zip 认
     JVal* assets = root.get("assets");
     if (assets && assets->kind == JVal::Arr) {
+        string zipName;
         for (auto& a : assets->arr) {
             if (a.kind != JVal::Obj) continue;
             JVal* an = a.get("name");
@@ -75,7 +77,20 @@ static bool versionFromGithubRelease(const string& body, MirrorCheck& m) {
             if (nm.compare(0, 9, "GoGoSpot-") != 0) continue;
             if (nm.size() < 4 || nm.compare(nm.size() - 4, 4, ".zip") != 0) continue;
             m.assetUrl = au->str;
+            zipName = nm;
             break;
+        }
+
+        // 同名的 .sha256 一起取；没有就留空，下载后不做哈希校验
+        if (!zipName.empty()) {
+            string want = zipName + ".sha256";
+            for (auto& a : assets->arr) {
+                if (a.kind != JVal::Obj) continue;
+                JVal* an = a.get("name");
+                JVal* au = a.get("browser_download_url");
+                if (!an || an->kind != JVal::Str || !au || au->kind != JVal::Str) continue;
+                if (an->str == want) { m.shaUrl = au->str; break; }
+            }
         }
     }
     return true;
