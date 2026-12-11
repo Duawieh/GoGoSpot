@@ -55,6 +55,7 @@ using std::wstring;
 #include "server/zip.inc"
 #include "server/sha256.inc"
 #include "server/update_apply.inc"
+#include "server/commit.inc"
 #include "server/routes.inc"
 #include "server/repeating_tasks.inc"
 #include "server/client.inc"

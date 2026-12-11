@@ -14,7 +14,7 @@
 // ---- 版本 ----
 
 // 版本号只在这里改一处：/api/health、/api/info 和命令行横幅都读它
-static const char* const GOGOSPOT_VERSION = "1.0.9";
+static const char* const GOGOSPOT_VERSION = "1.0.10";
 
 // ---- 日期 ----
 
@@ -93,10 +93,9 @@ void appNotify(const wchar_t* text);
 // 退出整个程序（含后台线程）
 void appQuit();
 
-// 更新完成后重启：退出清理都做完了再拉起新 exe，这时端口已经释放。
-// 参数由服务端填，main 只负责用它们启动。
-extern bool g_restartAfterQuit;
-extern wchar_t g_restartArgs[1024];
+// 更新完成后由本进程拉起新版本：停监听 → 启动 → 等健康检查 → 失败回滚 → 退出。
+// 版本号用来确认新进程真的起来了。
+void serverStartUpdateCommit(const std::string& version);
 
 // ---- 主题 ----
 

@@ -330,20 +330,23 @@ static Response apiUpdateApply() {
     // 暂存区留着也没用，能删就删；删不掉的由新进程启动时清
     removeTree(updateRoot());
 
-    // 重启交给 main：等端口、窗口都清理完再拉新 exe，避免撞上旧监听
-    size_t n = gLaunchArgs.size();
-    if (n > 1023) n = 1023;
-    for (size_t i = 0; i < n; ++i) g_restartArgs[i] = gLaunchArgs[i];
-    g_restartArgs[n] = 0;
-    g_restartAfterQuit = true;
-
-    appQuit();
+    // 重启交给提交线程：停监听、拉新版本、等健康检查，失败就换回旧版
+    serverStartUpdateCommit(g_update.version);
     return jsonOk("\"applied\":true");
 }
 
-// 启动时清上次更新留下的东西。两步都失败不影响启动。
+// 启动时清上次更新留下的东西。.old 留一分钟再删：新版本刚起来就崩的话，
+// 这段时间里还能退回旧版，不至于连备份都没了。
 static void sweepUpdateLeftovers() {
-    DeleteFileW((gRoot + L"\\GoGoSpot.exe.old").c_str());
     DeleteFileW((gRoot + L"\\GoGoSpot.exe.new").c_str());
+    DeleteFileW((gRoot + L"\\GoGoSpot.exe.bad").c_str());
     removeTree(updateRoot());
+
+    wstring old = gRoot + L"\\GoGoSpot.exe.old";
+    if (fileExists(old)) {
+        std::thread([old]() {
+            Sleep(60000);
+            DeleteFileW(old.c_str());
+        }).detach();
+    }
 }

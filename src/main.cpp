@@ -244,31 +244,6 @@ void appQuit() {
 
 // ---- 入口 ----
 
-bool g_restartAfterQuit = false;
-wchar_t g_restartArgs[1024] = { 0 };
-
-// 清理完端口和窗口之后再拉新版本，避免新进程撞上还没释放的监听端口
-static void launchUpdatedExe() {
-    wchar_t path[4096];
-    DWORD n = GetModuleFileNameW(nullptr, path, 4096);
-    if (n == 0) return;
-
-    std::wstring cmd = L"\"" + std::wstring(path, n) + L"\"";
-    if (g_restartArgs[0]) {
-        cmd += L" ";
-        cmd += g_restartArgs;
-    }
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr,
-                       nullptr, &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-    }
-}
-
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     GdiplusStartupInput gsi;
     ULONG_PTR token = 0;
@@ -322,9 +297,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     serverStop();
     CoUninitialize();
     GdiplusShutdown(token);
-
-    // 更新完成：端口和窗口都清干净了，这时拉新版本不会撞上旧监听
-    if (g_restartAfterQuit) launchUpdatedExe();
 
     // 不用 return 走静态析构：GDI+ 已经关掉，字体等静态对象再析构会访问已释放的资源，
     // 进程会以段错误退出。界面已经清理干净，剩下交给系统回收
